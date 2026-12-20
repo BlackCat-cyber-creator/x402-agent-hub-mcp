@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.BlackCat-cyber-creator/x402-agent-hub",
   "title": "VeriLedger",
-  "description": "Token security verdicts & audits, 7-chain EVM reads, SEC EDGAR filings & insider trades, Wikidata enrichment. Free previews, Bearer or x402 USDC.",
+  "description": "Token verdicts & audits, 7-chain EVM reads, SEC EDGAR & Wikidata. Free previews, API key or x402.",
   "version": "2.0.0",
   "websiteUrl": "https://x402-agent-hub.x402-agent-hub.workers.dev",
   "repository": {
