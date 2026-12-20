@@ -1,38 +1,30 @@
 {
   "name": "x402-agent-hub-mcp",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "Model Context Protocol (MCP) server & Agent Skill for x402 Agent Hub: pay-per-call onchain reads across 7 EVM chains (balances, tokens, transactions, contracts/proxies, ENS, multichain portfolio), US public-company data from SEC EDGAR (search, profiles, filings, fundamentals, Form 4 insider trades), worldwide company and notable-person enrichment from Wikidata (by name or domain), token honeypot audits with live buy/sell simulation, CFD/Forex microstructure & ICT killzones, prop-firm risk sizing, B2B lead dossiers, and deterministic SVG/PNG cards via x402 Base USDC micropayments.",
+  "description": "VeriLedger MCP server & Agent Skill: verified Financial & Onchain Intelligence across token security verdicts & honeypot audits (with live buy/sell swap simulation), 7-chain EVM onchain reads, US public-company SEC EDGAR data, and global Wikidata entity enrichment. Supports Bearer API keys and x402 v2 Base USDC micropayments.",
   "keywords": [
     "mcp",
     "model-context-protocol",
+    "veriledger",
     "x402",
+    "token-security",
+    "honeypot",
     "company-data",
     "firmographics",
     "wikidata",
     "enrichment",
     "insider-trading",
     "financials",
-    "stocks",
     "edgar",
     "sec",
-    "honeypot",
     "evm",
     "portfolio",
     "ens",
     "erc20",
     "onchain",
     "usdc",
-    "base",
-    "forex",
-    "cfd",
-    "xauusd",
-    "ict",
-    "prop-firm",
-    "seo-audit",
-    "lead-enrichment",
-    "markdown-extractor",
-    "opengraph"
+    "base"
   ],
   "license": "MIT",
   "homepage": "https://github.com/BlackCat-cyber-creator/x402-agent-hub-mcp#readme",
@@ -59,11 +51,11 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.13.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@x402/evm": "^2.29.0",
     "@x402/fetch": "^2.29.0",
     "viem": "^2.30.0",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

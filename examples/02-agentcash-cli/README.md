@@ -1,5 +1,7 @@
 # Example 2 - AgentCash CLI
 
+> **Note:** The captured transcript below was recorded on `2026-10-31` against `v1.6.0` (25 endpoints). **VeriLedger v2.0** now serves 17 focused endpoints across Token Security, Onchain Reads, SEC EDGAR, and Wikidata; the `token-verdict` route and `$0.015` price shown below remain unchanged.
+
 [AgentCash](https://github.com/Merit-Systems/agentcash/tree/master/packages/external/mcp)
 is a command-line x402 wallet (npm package `agentcash`). One command reads what
 an endpoint costs and wants (free), one lists everything an origin sells (free),

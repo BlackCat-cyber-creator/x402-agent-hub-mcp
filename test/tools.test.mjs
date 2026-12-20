@@ -1,8 +1,8 @@
-// Tests for the stdio MCP server, run with Node's built-in test runner (`npm test`).
+// Tests for the VeriLedger stdio MCP server, run with Node's built-in test runner (`npm test`).
 //
-// They spawn the compiled dist/index.js over stdio, as an MCP host does. The child gets
-// no X402_BUYER_PRIVATE_KEY, and X402_HUB_URL points at a mock hub on 127.0.0.1, so no
-// test can sign a payment or reach the real hub.
+// They spawn the compiled dist/index.js over stdio, as an MCP host does. The unauthenticated
+// client gets no VERILEDGER_API_KEY or X402_BUYER_PRIVATE_KEY, and X402_HUB_URL points at a
+// mock hub on 127.0.0.1, so no test can sign a payment or reach the live hub.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -14,18 +14,10 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const SCHEMA_SNAPSHOT = fileURLToPath(new URL("./fixtures/tool-schemas.json", import.meta.url));
 
-// The public tool set. A change here adds or removes a buyer-facing tool.
+// The 18 public stdio tools (1 free catalog + 17 paid VeriLedger v2.0 tools).
 const EXPECTED_TOOLS = [
-  "get_hub_catalog",
-  "get_ict_sessions",
-  "get_cfd_microstructure",
-  "calculate_prop_firm_risk",
-  "extract_clean_markdown",
-  "enrich_business_lead",
-  "audit_technical_seo",
-  "render_visual_card",
+  "get_catalog",
   "audit_crypto_token",
-  "generate_outreach_dossier",
   "chain_native_balance",
   "chain_token_balance",
   "chain_token_info",
@@ -43,25 +35,28 @@ const EXPECTED_TOOLS = [
   "entity_person",
   "token_verdict",
 ];
-const FREE_TOOLS = new Set(["get_hub_catalog"]);
+const FREE_TOOLS = new Set(["get_catalog"]);
 
-// Each paid call is an irreversible USDC payment at the listed price: not read-only, not
-// idempotent (a repeat call pays again). No tool deletes or overwrites the buyer's data,
-// so none is destructive. All reach the live hub, so all are open-world.
 const FREE_HINTS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const PAID_HINTS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
 const HINT_KEYS = Object.keys(FREE_HINTS);
 
 const PAYMENT_HEADERS = ["payment-signature", "x-payment"];
+const TEST_API_KEY = "vl_stdio_test_key";
 
-// Mock hub: the catalog answers 200, every paid route answers an x402 challenge.
+// Mock hub: catalog answers 200; paid routes accept Bearer TEST_API_KEY else answer 402.
 const hubRequests = [];
 const hub = http.createServer((req, res) => {
   hubRequests.push({ method: req.method, url: req.url, headers: req.headers });
   req.resume();
   if (req.url === "/") {
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ name: "mock hub" }));
+    res.end(JSON.stringify({ service: "VeriLedger", version: "2.0.0" }));
+    return;
+  }
+  if (req.headers.authorization === `Bearer ${TEST_API_KEY}`) {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: true, route: req.url, auth: "bearer" }));
     return;
   }
   const challenge = { x402Version: 2, accepts: [{ scheme: "exact", network: "eip155:8453", amount: "2000" }] };
@@ -81,12 +76,10 @@ before(
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [SERVER],
-      // The SDK passes only a short allow-list of the parent's env (PATH and the like),
-      // so no wallet key can leak in; the catalog test below confirms it.
       env: { X402_HUB_URL: `http://127.0.0.1:${hub.address().port}` },
       stderr: "pipe",
     });
-    client = new Client({ name: "x402-agent-hub-mcp-tests", version: "0.0.0" });
+    client = new Client({ name: "veriledger-mcp-tests", version: "0.0.0" });
     await client.connect(transport);
     ({ tools } = await client.listTools());
   },
@@ -99,7 +92,7 @@ after(async () => {
   await new Promise((resolve) => hub.close(resolve));
 });
 
-test("the tool set is exactly the expected one (none added or removed)", () => {
+test("the tool set is exactly the expected 18 VeriLedger stdio tools", () => {
   const names = tools.map((t) => t.name);
   assert.deepEqual([...names].sort(), [...EXPECTED_TOOLS].sort());
 });
@@ -120,7 +113,6 @@ test("every tool exposes an object input schema with described properties", () =
   }
 });
 
-// The buyer contract of one argument: everything but its description text.
 function contractOf(schema) {
   const out = {};
   for (const key of ["type", "enum", "format", "default"]) {
@@ -144,9 +136,6 @@ function argumentContracts() {
   );
 }
 
-// Argument names, types, enums, formats, required lists and defaults are buyer contracts
-// that must match the hub API. Change the fixture only on purpose, with the hub change;
-// UPDATE_SCHEMA_SNAPSHOT=1 npm test rewrites it from the current build.
 test("argument schemas match the committed snapshot", () => {
   const current = argumentContracts();
   if (process.env.UPDATE_SCHEMA_SNAPSHOT === "1") {
@@ -177,15 +166,18 @@ test("descriptions agree with the free/paid annotations", () => {
   }
 });
 
-test("with no wallet configured the catalog says so", async () => {
-  const result = await client.callTool({ name: "get_hub_catalog", arguments: {} });
+test("with no credentials configured, get_catalog reports false and returns structuredContent", async () => {
+  const result = await client.callTool({ name: "get_catalog", arguments: {} });
   assert.notEqual(result.isError, true);
   const body = JSON.parse(result.content[0].text);
+  assert.equal(body.service, "VeriLedger");
+  assert.equal(body.version, "2.0.0");
+  assert.equal(body.apiKeyConfigured, false);
   assert.equal(body.buyerWalletConfigured, false);
-  assert.deepEqual(body.hub, { name: "mock hub" });
+  assert.deepEqual(body.hub, { service: "VeriLedger", version: "2.0.0" });
+  assert.deepEqual(result.structuredContent, body);
 });
 
-// Smallest valid arguments for a tool, built from its JSON input schema.
 function minimalArgs(inputSchema) {
   const args = {};
   for (const key of inputSchema.required ?? []) {
@@ -199,7 +191,7 @@ function minimalArgs(inputSchema) {
   return args;
 }
 
-test("with no wallet, every paid tool fails cleanly: one unsigned request, quote shown, no payment", async () => {
+test("with no credentials, every paid tool fails cleanly with quote and no payment or tryponcho links", async () => {
   const paid = tools.filter((t) => !FREE_TOOLS.has(t.name));
   assert.equal(paid.length, EXPECTED_TOOLS.length - FREE_TOOLS.size);
   for (const tool of paid) {
@@ -209,11 +201,51 @@ test("with no wallet, every paid tool fails cleanly: one unsigned request, quote
     assert.equal(result.isError, true, `${tool.name}: must be an error result`);
     assert.match(text, /HTTP 402 Payment Required/, tool.name);
     assert.match(text, /\$0\.002 USDC on eip155:8453/, `${tool.name}: quote`);
-    assert.match(text, /X402_BUYER_PRIVATE_KEY/, `${tool.name}: setup hint`);
+    assert.match(text, /VERILEDGER_API_KEY/, `${tool.name}: api key hint`);
+    assert.match(text, /X402_BUYER_PRIVATE_KEY/, `${tool.name}: wallet hint`);
+    assert.equal(text.includes("tryponcho.com"), false, `${tool.name}: stale tryponcho link`);
     const sent = hubRequests.slice(start);
     assert.equal(sent.length, 1, `${tool.name}: exactly one hub request`);
     for (const header of PAYMENT_HEADERS) {
       assert.equal(sent[0].headers[header], undefined, `${tool.name}: sent ${header}`);
     }
+  }
+});
+
+test("with VERILEDGER_API_KEY set, paid calls send Bearer auth (no x402 headers) and return structuredContent", async () => {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [SERVER],
+    env: {
+      X402_HUB_URL: `http://127.0.0.1:${hub.address().port}`,
+      VERILEDGER_API_KEY: TEST_API_KEY,
+    },
+    stderr: "pipe",
+  });
+  const authedClient = new Client({ name: "veriledger-mcp-bearer-test", version: "0.0.0" });
+  try {
+    await authedClient.connect(transport);
+    const cat = await authedClient.callTool({ name: "get_catalog", arguments: {} });
+    assert.equal(cat.structuredContent?.apiKeyConfigured, true);
+
+    const start = hubRequests.length;
+    const res = await authedClient.callTool({
+      name: "company_search",
+      arguments: { q: "nvidia" },
+    });
+    assert.notEqual(res.isError, true);
+    assert.deepEqual(res.structuredContent, {
+      ok: true,
+      route: "/v1/company/search?q=nvidia",
+      auth: "bearer",
+    });
+    const sent = hubRequests.slice(start);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].headers.authorization, `Bearer ${TEST_API_KEY}`);
+    for (const header of PAYMENT_HEADERS) {
+      assert.equal(sent[0].headers[header], undefined);
+    }
+  } finally {
+    await authedClient.close();
   }
 });
